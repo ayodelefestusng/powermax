@@ -952,7 +952,7 @@ def send_daily_power_updates():
     feeders = []
     try:
         with engine.connect() as conn:
-            feeders_query = text("SELECT id, name, registered_phone, band FROM myapp_feeder")
+            feeders_query = text("SELECT id, name, registered_phone, band FROM myapp_feeder WHERE COALESCE(publication_status, 'publish') = 'publish'")
             rows = conn.execute(feeders_query).fetchall()
             for r in rows:
                 feeders.append(FeederObj(r[0], r[1], r[2], r[3]))
@@ -1094,7 +1094,7 @@ def send_weekly_power_infographics():
     feeders = []
     try:
         with engine.connect() as conn:
-            rows = conn.execute(text("SELECT id, name, band, whatsapp_primary, whatsapp_group FROM myapp_feeder ORDER BY id")).fetchall()
+            rows = conn.execute(text("SELECT id, name, band, whatsapp_primary, whatsapp_group FROM myapp_feeder WHERE COALESCE(publication_status, 'publish') = 'publish' ORDER BY id")).fetchall()
             for r in rows:
                 feeders.append({"id": r[0], "name": r[1], "band": r[2], "whatsapp_primary": r[3], "whatsapp_group": r[4]})
     except Exception as e:

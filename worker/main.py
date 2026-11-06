@@ -255,11 +255,11 @@ def save_power_status_update(data: PowerStatus, server_time_dt,
                 insert_feeder_query = text("""
                     INSERT INTO myapp_feeder (
                         name, sim_serial, msisdn,
-                        band, created_at, whatsapp_primary, whatsapp_group
+                        band, publication_status, created_at, whatsapp_primary, whatsapp_group
                     )
                     VALUES (
                         :name, :sim_serial, :msisdn,
-                        'A', :created_at, :whatsapp_primary, :whatsapp_group
+                        'A', 'publish', :created_at, :whatsapp_primary, :whatsapp_group
                     )
                     RETURNING id
                 """)
@@ -310,8 +310,8 @@ def save_power_status_update(data: PowerStatus, server_time_dt,
                     # Insert new transformer row for this feeder
                     conn.execute(
                         text("""
-                            INSERT INTO myapp_transformer (feeder_id, name, transformer_code, is_active)
-                            VALUES (:feeder_id, :name, :code, TRUE)
+                            INSERT INTO myapp_transformer (feeder_id, name, transformer_code, publication_status, is_active)
+                            VALUES (:feeder_id, :name, :code, 'publish', TRUE)
                             ON CONFLICT (feeder_id, transformer_code) DO NOTHING
                         """),
                         {
@@ -742,7 +742,7 @@ async def create_attendance(data: AttendanceRequest):
 
 @app.get("/utility/")
 def read_root():
-    return {"message": "Hello from SIM 900 20082026v2 timestap 06112026 v2"}
+    return {"message": "Hello from SIM 900 20082026v2 timestap 06112026 v2 publish"}
 
 
 @app.api_route("/feeder_lookup", methods=["GET", "POST"])
