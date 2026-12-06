@@ -127,8 +127,14 @@ async def power_update(request: Request):
                     f"RTC timestamp {payload_time_dt}, Server time {now_server_dt}, Drift {drift_seconds:.1f}s"
                 )
 
-                # Drift guardrail: allow up to 24 hours difference
-                if drift_seconds >= 24 * 3600:
+                # Guardrails: reject future timestamps (ahead of server time) and >24h drift
+                if payload_time_dt > now_server_dt:
+                    use_server_time = True
+                    logger.warning(
+                        f"Payload timestamp {payload_time_dt} is ahead of server time {now_server_dt} "
+                        f"by {drift_seconds:.1f}s. Adopting server arrival time."
+                    )
+                elif drift_seconds >= 24 * 3600:
                     use_server_time = True
                     logger.warning(
                         f"Timestamp drift ({drift_seconds/3600:.2f}h) exceeds 24-hour threshold. "
@@ -742,7 +748,7 @@ async def create_attendance(data: AttendanceRequest):
 
 @app.get("/utility/")
 def read_root():
-    return {"message": "Hello from SIM 900 20082026v2 timestap 06112026 v2 publish"}
+    return {"message": "Hello from 06122026 v3"}
 
 
 @app.api_route("/feeder_lookup", methods=["GET", "POST"])
