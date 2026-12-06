@@ -164,11 +164,11 @@ def clean_and_format_whatsapp_recipients(raw_primary, raw_group=None):
     return recipients
 
 
-def send_whatsapp_power_message(number: str, message_body: str, feeder_id=None, feeder_name=None):
+def send_whatsapp_power_message(number: str, message_body: str, feeder_id=None, feeder_name=None, recipients_override=None):
     """
     Send a text message via Evolution API.
-    Recipients are resolved from the exact feeder when its ID or name is supplied.
-    Phone/name lookup remains as a fallback for legacy callers.
+    Recipients are resolved from recipients_override when provided, otherwise from the exact feeder
+    when its ID or name is supplied. Phone/name lookup remains as a fallback for legacy callers.
     """
     base_url = EVOLUTION_API_URL.rstrip('/')
     url = f"{base_url}/message/sendText/{POWER_INSTANCE}"
@@ -178,7 +178,11 @@ def send_whatsapp_power_message(number: str, message_body: str, feeder_id=None, 
     }
     
     recipients = []
-    if feeder_id is not None or feeder_name:
+    if recipients_override:
+        raw_override = ",".join(str(r) for r in recipients_override) if isinstance(recipients_override, (list, tuple, set)) else str(recipients_override)
+        recipients = clean_and_format_whatsapp_recipients(raw_override)
+        logger.info(f"WhatsApp recipients override applied: {recipients}")
+    elif feeder_id is not None or feeder_name:
         try:
             with engine.connect() as conn:
                 if feeder_id is not None:

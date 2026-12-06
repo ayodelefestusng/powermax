@@ -748,7 +748,7 @@ async def create_attendance(data: AttendanceRequest):
 
 @app.get("/utility/")
 def read_root():
-    return {"message": "Hello from 06122026 v3"}
+    return {"message": "Hello from 06122026 v4"}
 
 
 @app.api_route("/feeder_lookup", methods=["GET", "POST"])
@@ -1075,6 +1075,89 @@ async def send_weekly_infographic_endpoint(payload: SendWeeklyInfographicRequest
         }
     except Exception as e:
         logger.error(f"Error dispatching weekly infographic: {e}", exc_info=True)
+        return JSONResponse(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            content={"status": "error", "message": str(e)}
+        )
+
+
+class DailyPowerUpdateRequest(BaseModel):
+    feeder_id: Optional[int] = None
+    feeder_name: Optional[str] = None
+    target_date: Optional[str] = Field(default=None, description="Optional YYYY-MM-DD date; defaults to yesterday (Africa/Lagos)")
+    is_today: bool = False
+    recipient: str = Field(default="2348021299221", description="WhatsApp recipient number")
+
+
+@app.post("/power-tracker/send-daily-power-update/")
+async def send_daily_power_update_for_feeder(payload: DailyPowerUpdateRequest):
+    """
+    Generate a daily power update for a specified feeder and send it via WhatsApp
+    to the target recipient (defaults to 2348021299221).
+    """
+    if payload.feeder_id is None and not (payload.feeder_name and payload.feeder_name.strip()):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Provide either feeder_id or feeder_name."
+        )
+
+    lagos_tz = timezone(timedelta(hours=1))
+    if payload.target_date:
+        try:
+            report_date = datetime.strptime(payload.target_date, "%Y-%m-%d").date()
+        except ValueError:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="target_date must be in YYYY-MM-DD format."
+            )
+    else:
+        report_date = (datetime.now(lagos_tz) - timedelta(days=1)).date()
+
+    try:
+        with engine.connect() as conn:
+            if payload.feeder_id is not None:
+                row = conn.execute(
+                    text("SELECT id, name, registered_phone, band FROM myapp_feeder WHERE id = :feeder_id"),
+                    {"feeder_id": payload.feeder_id}
+                ).fetchone()
+            else:
+                row = conn.execute(
+                    text("SELECT id, name, registered_phone, band FROM myapp_feeder WHERE LOWER(TRIM(name)) = LOWER(TRIM(:feeder_name)) LIMIT 1"),
+                    {"feeder_name": payload.feeder_name}
+                ).fetchone()
+    except Exception as db_err:
+        logger.error(f"Database error looking up feeder: {db_err}", exc_info=True)
+        return JSONResponse(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            content={"status": "error", "message": str(db_err)}
+        )
+
+    if not row:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Feeder not found."
+        )
+
+    feeder = FeederObj(row[0], row[1], row[2], row[3])
+
+    try:
+        report_body = generate_power_report(feeder, report_date, is_today=payload.is_today)
+        wp_res = send_whatsapp_power_message(
+            number=payload.recipient,
+            message_body=report_body,
+            recipients_override=[payload.recipient]
+        )
+        return {
+            "status": "sent" if wp_res else "failed",
+            "feeder_id": feeder.id,
+            "feeder_name": feeder.name,
+            "report_date": report_date.strftime("%Y-%m-%d"),
+            "recipient": payload.recipient,
+            "whatsapp_response": wp_res,
+            "report": report_body,
+        }
+    except Exception as e:
+        logger.error(f"Error generating/sending daily power update for feeder {feeder.name}: {e}", exc_info=True)
         return JSONResponse(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             content={"status": "error", "message": str(e)}
